@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <h5 class="mb-0">Sessões</h5>
+
+  <!-- Filtro Ano/Mês com “Todos os meses” (gera month=YYYY-MM, compatível com teu back-end) -->
+  <form class="d-flex align-items-end gap-2" method="get" id="filtroMes">
+    <div>
+      <label class="form-label mb-1">Ano</label>
+      <input class="form-control form-control-sm" type="number" min="2000" max="2100" id="ano" value="{{ (month_str or '')[:4] or now().year }}">
+    </div>
+    <div>
+      <label class="form-label mb-1">Mês</label>
+      <select class="form-select form-select-sm" id="mes">
+        <option value="all">Todos os meses</option>
+        <option value="01">Janeiro</option><option value="02">Fevereiro</option>
+        <option value="03">Março</option><option value="04">Abril</option>
+        <option value="05">Maio</option><option value="06">Junho</option>
+        <option value="07">Julho</option><option value="08">Agosto</option>
+        <option value="09">Setembro</option><option value="10">Outubro</option>
+        <option value="11">Novembro</option><option value="12">Dezembro</option>
+      </select>
+    </div>
+    <input type="hidden" name="month" id="monthHidden" value="{{ month_str or '' }}">
+    <button class="btn btn-sm btn-outline-primary">Filtrar</button>
+  </form>
+</div>
+
+<script>
+// Preenche selects com base no month atual
+(function(){
+  const mh = document.getElementById('monthHidden').value || '';
+  const ano = document.getElementById('ano');
+  const mes = document.getElementById('mes');
+  if (mh && mh.length===7 && mh.includes('-')) {
+    ano.value = mh.split('-')[0];
+    mes.value = mh.split('-')[1];
+  } else {
+    // sem month -> todos os meses
+    mes.value = 'all';
+  }
+  document.getElementById('filtroMes').addEventListener('submit', function(e){
+    const y = (ano.value||'').padStart(4,'0');
+    const m = mes.value;
+    // Compatível com o back-end atual:
+    // - se escolher mês: envia month=YYYY-MM
+    // - se escolher "Todos": envia month="" (vazio) -> você pode tratar como "ano inteiro" no app.py
+    document.getElementById('monthHidden').value = (m==='all'||!m) ? '' : `${y}-${m}`;
+  });
+})();
+</script>
+
+<div class="card mt-3">
+  <div class="card-body">
+    <h6 class="card-title mb-2">Registrar sessão</h6>
+    <form method="post" class="row g-2">
+      <div class="col-12 col-md-3">
+        <input type="date" name="date" class="form-control form-control-sm" value="">
+      </div>
+
+      <div class="col-12 d-flex gap-2 flex-wrap align-items-center">
+        <button type="button" class="btn btn-sm btn-primary" id="markAll">Marcar tudo</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="unmarkAll">Desmarcar tudo</button>
+        <small class="text-muted">Por padrão, todos vêm marcados.</small>
+      </div>
+
+      <div class="col-12">
+        <label class="form-label">Presentes</label>
+        <div class="row">
+          {% for pid, name in players %}
+            <div class="col-6 col-md-3">
+              <div class="form-check">
+                <!-- PRÉ-MARCADO -->
+                <input class="form-check-input" type="checkbox" name="players" id="p{{ pid }}" value="{{ pid }}" checked>
+                <label class="form-check-label" for="p{{ pid }}">{{ name }}</label>
+              </div>
+            </div>
+          {% else %}
+            <div class="col-12 text-muted">Cadastre jogadores primeiro.</div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="col-12">
+        <button class="btn btn-primary">Salvar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function(){
+  const mh = document.getElementById('monthHidden').value || '';
+  const ano = document.getElementById('ano');
+  const mes = document.getElementById('mes');
+
+  // Preenche com o mês atual do servidor; se vazio, tenta localStorage
+  if (mh && mh.length===7 && mh.includes('-')) {
+    ano.value = mh.split('-')[0];
+    mes.value = mh.split('-')[1];
+  } else {
+    try{
+      const saved = JSON.parse(localStorage.getItem('periodo')) || null;
+      if (saved?.year) ano.value = saved.year;
+      if (saved?.month) mes.value = saved.month;
+      if (!saved?.month) mes.value = 'all';
+    }catch(_){}
+  }
+
+  document.getElementById('filtroMes').addEventListener('submit', function(){
+    const y = (ano.value||'').padStart(4,'0');
+    const m = mes.value;
+    document.getElementById('monthHidden').value = (m==='all'||!m) ? '' : `${y}-${m}`;
+    // Salva preferência
+    localStorage.setItem('periodo', JSON.stringify({ year: y, month: m }));
+  });
+})();
+</script>
+
+
+<div class="card mt-3">
+  <div class="list-group list-group-flush">
+    {% for sid, sdate, attendees in sessions %}
+      <div class="list-group-item d-flex justify-content-between align-items-center">
+        <div>
+          <strong>{{ sdate }}</strong> — {{ attendees|length }} presentes
+          <small class="text-muted">
+            {% if attendees|length > 0 %} — {{ attendees|map(attribute=1)|join(', ') }}{% endif %}
+          </small>
+        </div>
+        <form method="post" action="{{ url_for('sessions_delete', sid=sid) }}" onsubmit="return confirm('Apagar sessão?');">
+          <button class="btn btn-sm btn-outline-danger">Apagar</button>
+        </form>
+      </div>
+    {% else %}
+      <div class="list-group-item text-muted">Sem sessões no período.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

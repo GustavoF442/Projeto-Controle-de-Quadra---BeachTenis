@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="mb-0">
+          Dashboard — {{ report.year }}{% if report.month %}-{{ "%02d"|format(report.month) }}{% endif %}
+        </h5>
+
+        <!-- Filtro Ano/Mês + memória local -->
+        <form class="d-flex align-items-end gap-2" method="get" id="filtroIndex">
+          <div>
+            <label class="form-label mb-1">Ano</label>
+            <input class="form-control form-control-sm" type="number" min="2000" max="2100"
+                   id="anoIdx" value="{{ report.year }}">
+          </div>
+          <div>
+            <label class="form-label mb-1">Mês</label>
+            <select class="form-select form-select-sm" id="mesIdx">
+              <option value="all">Todos os meses</option>
+              <option value="01">Janeiro</option><option value="02">Fevereiro</option>
+              <option value="03">Março</option><option value="04">Abril</option>
+              <option value="05">Maio</option><option value="06">Junho</option>
+              <option value="07">Julho</option><option value="08">Agosto</option>
+              <option value="09">Setembro</option><option value="10">Outubro</option>
+              <option value="11">Novembro</option><option value="12">Dezembro</option>
+            </select>
+          </div>
+          <input type="hidden" name="month" id="monthHiddenIdx" value="">
+          <input type="hidden" name="year"  id="yearHiddenIdx"  value="{{ report.year }}">
+          <button class="btn btn-sm btn-outline-primary">Filtrar</button>
+        </form>
+      </div>
+
+      <div class="text-muted mb-2">
+        R$ {{ '%.2f'|format(report.rent_per_day|default(0)) }} por dia (dividido entre presentes)
+      </div>
+
+      <div class="metric"><span>Dias jogados</span><strong>{{ report.total_sessoes|default(0) }}</strong></div>
+      <div class="metric"><span>Total do período</span>
+        <strong>R$ {{ '%.2f'|format(report.total_amount|default(0)) }}</strong>
+      </div>
+
+      <div class="d-flex gap-2 mt-2">
+        <a class="btn btn-secondary"
+           href="{{ url_for('export_csv', month=(('%04d-%02d' % (report.year, report.month)) if report.month else ''), year=report.year) }}">Baixar CSV</a>
+        <a class="btn btn-primary"
+           href="{{ url_for('whatsapp', month=(('%04d-%02d' % (report.year, report.month)) if report.month else ''), year=report.year) }}">Enviar no WhatsApp</a>
+        <!-- dados no data-* para evitar JS/Jinja complexo -->
+        <button class="btn btn-outline-primary" id="btnCopy"
+                data-rent="{{ '%.2f'|format(report.rent_per_day|default(0)) }}"
+                data-total="{{ '%.2f'|format(report.total_amount|default(0)) }}"
+                data-dias="{{ report.total_sessoes|default(0) }}">Copiar texto</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card p-3">
+      <div class="section-title">Por jogador</div>
+      <div class="table-responsive">
+        <table class="table mb-0">
+          <thead>
+          <tr>
+            <th style="width:60px">#</th>
+            <th>Jogador</th>
+            <th style="width:120px">Dias</th>
+            <th style="width:140px">Valor (R$)</th>
+          </tr>
+          </thead>
+          <tbody>
+  {% if players_totals and players_totals|length %}
+    {% for p in players_totals %}
+      <tr>
+        <td>{{ loop.index }}</td>
+        <td>{{ p.name }}</td>
+        <td>{{ p.days }}</td>
+        <td>R$ {{ '%.2f'|format(p.value) }}</td>
+      </tr>
+    {% endfor %}
+  {% else %}
+    <tr><td colspan="4" class="text-muted">Sem dados no período.</td></tr>
+  {% endif %}
+</tbody>
+
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Lista de sessões do PERÍODO (mês ou ANO INTEIRO) -->
+<div class="card p-3 mt-4">
+  <div class="section-title mb-2">
+    Sessões do período
+    {% if report.month %}({{ "%02d"|format(report.month) }}/{{ report.year }})
+    {% else %}(Ano: {{ report.year }}){% endif %}
+  </div>
+
+  {% if sessions|default([])|length %}
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <thead>
+        <tr><th style="width:100px">Data</th><th>Presentes</th></tr>
+        </thead>
+        <tbody>
+        {% for sid, sdate, attendees in sessions %}
+          <tr>
+            <td>{{ sdate }}</td>
+            <td>
+              {% if attendees|default([])|length > 0 %}
+                {{ (attendees|default([]) | map(attribute=1) | list) | join(', ') }}
+              {% else %}
+                <span class="text-muted">Sem registros de presença.</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="placeholder">Sem sessões no período selecionado.</div>
+  {% endif %}
+</div>
+
+<script>
+// ---------- Memória do período + envio ----------
+(function(){
+  const mhServer = "{{ month_str|default('') }}"; // "" ou "YYYY-MM"
+  const ano = document.getElementById('anoIdx');
+  const mes = document.getElementById('mesIdx');
+  const hiddenM = document.getElementById('monthHiddenIdx');
+  const hiddenY = document.getElementById('yearHiddenIdx');
+
+  // Prefill com server -> localStorage
+  if (mhServer && mhServer.length===7 && mhServer.indexOf('-')>0) {
+    ano.value = mhServer.split('-')[0];
+    mes.value = mhServer.split('-')[1];
+  } else {
+    try {
+      const saved = JSON.parse(localStorage.getItem('periodo')) || null;
+      if (saved && saved.year) ano.value = saved.year;
+      if (saved && saved.month) mes.value = saved.month; else mes.value = 'all';
+    } catch(e) { mes.value = 'all'; }
+  }
+
+  document.getElementById('filtroIndex').addEventListener('submit', function(){
+    const y = String(ano.value||'').padStart(4,'0');
+    const m = mes.value;
+    hiddenY.value = y;
+    hiddenM.value = (m==='all'||!m) ? '' : (y + '-' + m);
+    localStorage.setItem('periodo', JSON.stringify({ year: y, month: m }));
+  });
+
+  // Copiar resumo (sem tojson)
+  const btn = document.getElementById('btnCopy');
+  btn.addEventListener('click', function(){
+    const rent  = parseFloat(btn.dataset.rent.replace(',', '.')) || 0;
+    const total = parseFloat(btn.dataset.total.replace(',', '.')) || 0;
+    const dias  = parseInt(btn.dataset.dias || '0', 10);
+    const y = ano.value; const m = mes.value;
+    const periodo = (m!=='all' && m) ? (y + '-' + m) : y;
+    const txt = `Relatório ${periodo}\nSessões: ${dias}\nAluguel/dia: R$ ${rent.toFixed(2)}\nTotal período: R$ ${total.toFixed(2)}`;
+    navigator.clipboard.writeText(txt).then(()=>alert('Texto copiado.'));
+  });
+})();
+</script>
+
+{% endblock %}

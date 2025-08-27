@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center">
+  <h5 class="mb-0">Jogadores</h5>
+  <form class="d-flex" method="post">
+    <input class="form-control form-control-sm me-2" name="name" placeholder="Nome do jogador">
+    <button class="btn btn-sm btn-primary">Cadastrar</button>
+  </form>
+</div>
+
+<div class="card mt-3">
+  <div class="table-responsive">
+    <table class="table table-striped table-sm mb-0">
+      <thead><tr><th style="width:70px">#</th><th>Nome</th><th style="width:120px">Ações</th></tr></thead>
+      <tbody>
+        {% for pid, name in players %}
+          <tr>
+            <td>{{ pid }}</td>
+            <td>{{ name }}</td>
+            <td>
+              <form method="post" action="{{ url_for('players_delete', pid=pid) }}"
+                    onsubmit="return confirm('Apagar jogador e presenças relacionadas?');">
+                <button class="btn btn-sm btn-outline-danger">Apagar</button>
+              </form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="3" class="text-muted">Nenhum jogador.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
